@@ -17,7 +17,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}nav button{background
 </style></head><body>
 <header><b id="who">طلبات الموظفين</b><button id="inst" hidden>تثبيت</button><button id="out" hidden>خروج</button></header><main id="m"></main><div id="msg"></div>
 <script>
-const API='PUT_YOUR_WEB_APP_URL_HERE';
+const API='https://script.google.com/macros/s/AKfycby4EjwYaK-3z7L29BJuWq8wN4pPlgqiC6lJhMMN1rEoLcioMOa7rK4XqqOmQikNFjvXKQ/exec';
 const $=s=>document.querySelector(s), m=$('#m');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const TY={leave:'أجازة',overtime:'إضافي',finger:'نسيان بصمة',swap:'بدل'}, ST={pending:'معلّق',approved:'معتمد',rejected:'مرفوض',info:'للبيان'};
