@@ -1,0 +1,112 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>طلبات الموظفين</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c4a"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--g:#0f4c4a;--a:#e3a32b;--bg:#eef3f2;--c:#fff;--t:#152624;--l:#cbd9d7}
+*{box-sizing:border-box}body{margin:0;font:16px Tahoma,system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;gap:8px;align-items:center;border-bottom:4px solid var(--a)}header b{flex:1}
+main{max-width:960px;margin:auto;padding:14px}
+.box{background:var(--c);border:1px solid var(--l);border-radius:8px;padding:14px;margin-bottom:12px}
+input,select,button{font:inherit;padding:11px;border:1px solid var(--l);border-radius:6px;background:#fff;color:var(--t)}
+.box>input,.box>select,.box>button{width:100%;margin-top:8px}
+button{cursor:pointer;background:var(--g);color:#fff;border:0}button:disabled{opacity:.5}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}nav button{background:#fff;color:var(--g);border:1px solid var(--g)}nav .on{background:var(--g);color:#fff}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tiles button{padding:26px 8px;font-size:18px;border-bottom:5px solid var(--a)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid var(--l);text-align:right}
+#msg{position:fixed;bottom:12px;inset-inline:12px;background:var(--t);color:#fff;padding:12px;border-radius:6px}#msg:empty{display:none}
+@media print{header,nav,.no,#msg{display:none}body{background:#fff}}
+</style></head><body>
+<header><b id="who">طلبات الموظفين</b><button id="inst" hidden>تثبيت</button><button id="out" hidden>خروج</button></header><main id="m"></main><div id="msg"></div>
+<script>
+const API='PUT_YOUR_WEB_APP_URL_HERE';
+const $=s=>document.querySelector(s), m=$('#m');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const TY={leave:'أجازة',overtime:'إضافي',finger:'نسيان بصمة',swap:'بدل'}, ST={pending:'معلّق',approved:'معتمد',rejected:'مرفوض',info:'للبيان'};
+const PR={'مشرف':'add','مدير قسم':'add,approve,reports','موظف HR':'add,reports,everyone','مدير HR':'add,approve,reports,users,everyone','موظف':'','مدير النظام':'all'};
+const PN={add:'تسجيل الطلبات',approve:'اعتماد ورفض',reports:'التقارير',users:'المستخدمين',everyone:'كل الموظفين'};
+let S=JSON.parse(sessionStorage.s||'null'), tab, busy=false;
+const can=p=>S.data.user.perms.split(',').some(x=>x=='all'||x==p);
+const say=t=>{$('#msg').textContent=t;setTimeout(()=>$('#msg').textContent='',5000)};
+async function api(body){
+  if(busy)return;busy=true;$('#msg').textContent='جاري التحميل…';
+  try{
+    const r=await(await fetch(API,{method:'POST',body:JSON.stringify({token:S&&S.token,...body})})).json();
+    if(!r.ok){if(r.error=='SESSION'){S=null;sessionStorage.clear();login()}throw r.error=='SESSION'?'سجل الدخول من جديد':r.error}
+    S=r;sessionStorage.s=JSON.stringify(r);$('#msg').textContent='';return true;
+  }catch(e){say(typeof e=='string'?e:'تعذر الاتصال، حاول تاني')}finally{busy=false}
+}
+function login(){
+  $('#out').hidden=true;
+  m.innerHTML='<div class="box"><h2>تسجيل الدخول</h2><input id="u" placeholder="اسم المستخدم"><input id="p" type="password" placeholder="كلمة السر"><button id="go">دخول</button></div>';
+  $('#go').onclick=async()=>{if(await api({action:'login',username:$('#u').value.trim(),password:$('#p').value}))home()};
+}
+function home(t){
+  $('#out').hidden=false;$('#who').textContent=S.data.user.name;
+  const tabs=[];if(can('add'))tabs.push(['new','طلب جديد']);tabs.push(['list','الطلبات'],['bal','الأرصدة']);if(can('reports'))tabs.push(['rep','التقارير']);if(can('users'))tabs.push(['users','المستخدمين']);
+  tab=t||tabs[0][0];
+  m.innerHTML='<nav>'+tabs.map(x=>`<button data-t="${x[0]}" class="${x[0]==tab?'on':''}">${x[1]}</button>`).join('')+'</nav><div id="v"></div>';
+  m.querySelectorAll('nav button').forEach(b=>b.onclick=()=>home(b.dataset.t));
+  ({new:newReq,list,bal,rep,users})[tab]();
+}
+const table=(h,r)=>`<div class="box scroll"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(a=>`<tr>${a.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')||'<tr><td>لا توجد بيانات</td></tr>'}</table></div>`;
+function newReq(){
+  $('#v').innerHTML='<div class="tiles">'+Object.keys(TY).map(k=>`<button data-k="${k}">طلب ${TY[k]}</button>`).join('')+'</div>';
+  $('#v').querySelectorAll('button').forEach(b=>b.onclick=()=>form(b.dataset.k));
+}
+function form(k){
+  $('#v').innerHTML=`<div class="box"><h3>طلب ${TY[k]}</h3><input id="code" inputmode="numeric" placeholder="${k=='swap'?'كود الموظف الغايب':'كود الموظف'}"><p id="info"></p>
+  ${k=='leave'?'<select id="leaveType"><option>اعتيادي</option><option>عارضة</option><option>بدون أجر</option><option>مرضي</option></select>':''}
+  <input id="from" type="date" aria-label="من تاريخ">${k=='leave'?'<input id="to" type="date" aria-label="إلى تاريخ">':''}
+  ${k=='overtime'?'<input id="hours" type="number" step="0.5" placeholder="عدد الساعات">':''}${k=='swap'?'<input id="code2" placeholder="كود البديل"><p id="info2"></p>':''}
+  <input id="note" placeholder="ملاحظات"><button id="save">حفظ الطلب</button></div>`;
+  const find=c=>S.data.employees.find(e=>e.code==c.trim());
+  $('#code').oninput=()=>{const e=find($('#code').value);$('#info').textContent=e?`${e.name} | ${e.dept} | رصيد الأجازات: ${e.left}`:'';
+    if(k=='leave'){const o=$('#leaveType').options;o[0].disabled=o[1].disabled=!!e&&e.left<=0;if(e&&e.left<=0)$('#leaveType').value='بدون أجر'}};
+  if(k=='swap')$('#code2').oninput=()=>$('#info2').textContent=find($('#code2').value)?.name||'';
+  $('#save').onclick=async()=>{const d={type:k};$('#v').querySelectorAll('input,select').forEach(i=>d[i.id]=i.value.trim());if(await api({action:'add',data:d})){home('new');say('تم حفظ الطلب')}};
+}
+const detail=r=>esc(r.type=='leave'?`${r.leaveType} (${r.days} يوم)`:r.type=='overtime'?r.hours+' ساعة':r.type=='swap'?'البديل '+r.code2:'');
+const reqRows=a=>a.map(r=>[esc(r.code),esc(r.empName),TY[r.type],detail(r),r.from+(r.to!=r.from?' : '+r.to:''),esc(r.byName),ST[r.status]]);
+const RH=['الكود','الاسم','الطلب','التفاصيل','التاريخ','سجّله','الحالة'];
+function list(){
+  const a=[...S.data.requests].reverse().slice(0,200), ap=can('approve');
+  $('#v').innerHTML=table(ap?[...RH,'القرار']:RH,reqRows(a).map((x,i)=>ap?[...x,a[i].status=='pending'?`<button data-i="${i}" data-ok="1">اعتماد</button> <button data-i="${i}">رفض</button>`:'']:x));
+  $('#v').querySelectorAll('button').forEach(b=>b.onclick=async()=>{if(await api({action:'decide',id:a[b.dataset.i].id,ok:!!b.dataset.ok}))home('list')});
+}
+const BH=['الكود','الاسم','القسم','الوظيفة','التعيين','رصيد السنة','مرحّل',...Array.from({length:12},(_,i)=>'شهر '+(i+1)),'المستهلك','المتبقي'];
+const balRows=()=>S.data.employees.map(e=>[esc(e.code),esc(e.name),esc(e.dept),esc(e.job),e.hireDate,e.ent,e.carried,...e.months,e.used,e.left]);
+const bal=()=>$('#v').innerHTML=table(BH,balRows());
+function rep(){
+  const ym=new Date().toISOString().slice(0,7);
+  $('#v').innerHTML=`<div class="box no"><select id="k"><option value="sum">ملخص الموظفين</option><option value="bal">رصيد الأجازات</option>${Object.keys(TY).map(k=>`<option value="${k}">تقرير ${TY[k]}</option>`).join('')}</select>
+  <input id="a" type="month" value="${ym}" aria-label="من شهر"><input id="b" type="month" value="${ym}" aria-label="إلى شهر"><input id="q" placeholder="كود أو قسم (اختياري)"><button id="x">تنزيل Excel (CSV)</button><button id="pr">طباعة / PDF</button></div><div id="r"></div>`;
+  const run=()=>{
+    const k=$('#k').value, q=$('#q').value.trim(), es=S.data.employees.filter(e=>!q||e.code==q||String(e.dept).includes(q)), c=new Set(es.map(e=>e.code));
+    const rs=S.data.requests.filter(r=>c.has(String(r.code))&&r.from.slice(0,7)>=$('#a').value&&r.from.slice(0,7)<=$('#b').value);
+    let h=RH, d;
+    if(k=='bal'){h=BH;d=balRows().filter((_,i)=>c.has(S.data.employees[i].code))}
+    else if(k=='sum'){h=['الكود','الاسم','القسم','اعتيادي','عارضة','بدون أجر','مرضي','ساعات إضافي','نسيان بصمة','بدل'];
+      d=es.map(e=>{const x=rs.filter(r=>r.code==e.code&&(r.status=='approved'||r.status=='info'));const n=(t,f)=>x.filter(r=>r.type==t).reduce((s,r)=>s+f(r),0);
+        return[esc(e.code),esc(e.name),esc(e.dept),...['اعتيادي','عارضة','بدون أجر','مرضي'].map(l=>n('leave',r=>r.leaveType==l?+r.days:0)),n('overtime',r=>+r.hours),n('finger',()=>1),n('swap',()=>1)]})}
+    else d=reqRows(rs.filter(r=>r.type==k));
+    $('#r').innerHTML=table(h,d);
+  };
+  $('#v').querySelectorAll('select,input').forEach(i=>i.onchange=run);run();
+  $('#pr').onclick=()=>print();
+  $('#x').onclick=()=>{const csv=[...$('#r').querySelectorAll('tr')].map(t=>[...t.children].map(c=>{let v=c.textContent;if(/^[=+\-@]/.test(v)&&isNaN(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'}).join(',')).join('\n');
+    const l=document.createElement('a');l.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));l.download='report.csv';l.click()};
+}
+function users(){
+  $('#v').innerHTML=`<div class="box"><input id="un" placeholder="اسم المستخدم (للموظف: كوده)"><input id="nm" placeholder="الاسم"><input id="pw" type="password" placeholder="كلمة السر (فاضية = بدون تغيير)">
+  <select id="pr">${Object.keys(PR).map(x=>`<option>${x}</option>`).join('')}</select><p>${Object.keys(PN).map(k=>`<label><input type="checkbox" value="${k}"> ${PN[k]}</label> `).join('')}</p>
+  <label><input type="checkbox" id="ac" checked> الحساب مفعّل</label><button id="s">حفظ المستخدم</button></div>`+table(['المستخدم','الاسم','الصلاحيات',''],S.data.users.map((u,i)=>[esc(u.username),esc(u.name),esc(u.perms.split(',').map(p=>PN[p]||p).join('، ')),`<button data-i="${i}">تعديل</button>`]));
+  const boxes=[...$('#v').querySelectorAll('input[value]')].filter(b=>PN[b.value]), set=p=>boxes.forEach(b=>b.checked=p=='all'||p.split(',').includes(b.value));
+  let role=null;$('#pr').onchange=()=>{role=PR[$('#pr').value];set(role)};$('#pr').onchange();
+  $('#v').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const u=S.data.users[b.dataset.i];$('#un').value=u.username;$('#nm').value=u.name;$('#ac').checked=String(u.active).toLowerCase()!='false';role=u.perms;set(u.perms);scrollTo(0,0)});
+  $('#s').onclick=async()=>{let p=boxes.filter(b=>b.checked).map(b=>b.value).join(',');if(role=='all'&&boxes.every(b=>b.checked))p='all';
+    if(await api({action:'user',data:{username:$('#un').value.trim(),name:$('#nm').value.trim(),password:$('#pw').value,perms:p,active:$('#ac').checked}}))home('users')};
+}
+$('#out').onclick=()=>{sessionStorage.clear();location.reload()};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();$('#inst').hidden=false;$('#inst').onclick=()=>e.prompt()});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+S?home():login();
+</script></body></html>
