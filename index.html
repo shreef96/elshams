@@ -2229,7 +2229,7 @@
             <form id="reqForm" class="form-grid cols-2" novalidate>
               <div class="field span-full">
                 <label for="code">${k === 'swap' ? 'كود الموظف الغائب' : 'كود الموظف'} <span class="req">*</span></label>
-                <input id="code" name="code" type="text" inputmode="numeric" list="empList" required autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="اكتب كود الموظف (مثال: 101)">
+                <input id="code" name="code" type="text" inputmode="numeric" list="empList" required autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="اكتب كود الموظف ">
                 <datalist id="empList">
                   ${emps.map(e => `<option value="${esc(e.code)}">${esc(e.name)} — ${esc(e.dept)}</option>`).join('')}
                 </datalist>
@@ -2373,7 +2373,7 @@
               if (fallback) fallback.checked = true;
               $('#leaveHint').textContent = 'رصيد الموظف انتهى (0 أو أقل)، تم التحويل تلقائياً إلى بدون أجر.';
             } else {
-              $('#leaveHint').textContent = 'تُحسب أيام العمل الفعلية باستثناء يوم الجمعة تلقائياً.';
+              $('#leaveHint').textContent = '';
             }
           }
           updateCalc();
