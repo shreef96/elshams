@@ -615,6 +615,7 @@
     input[type="number"],
     input[type="date"],
     input[type="month"],
+    input[type="time"],
     select,
     textarea {
       width: 100%;
@@ -1581,7 +1582,7 @@
   <main id="m"></main>
 
   <footer class="app-foot">
-    الشمس
+    الشمس لطلبات الموظفين · الدورة الشهرية من يوم 26 إلى يوم 25 · عطلة الأسبوع: الجمعة
   </footer>
 
   <!-- Toast notifications -->
@@ -2087,7 +2088,7 @@
               <div class="login-logo" data-logo="512">
                 <img src="icon-512.png" alt="لوجو الشمس" width="84" height="84">
               </div>
-              <h1>الشمس</h1>
+              <h1>الشمس لطلبات الموظفين</h1>
               <p>سجّل الدخول لمتابعة الطلبات والأرصدة</p>
             </div>
             ${missingApi ? `<div class="alert warn">${IC.info}<span>ملف <b>config.js</b> غير موجود أو لا يحتوي على رابط API بعد. أضفه لتفعيل تسجيل الدخول.</span></div>` : ''}
@@ -2262,12 +2263,35 @@
 
               ${k === 'overtime' ? `
               <div class="field span-full">
-                <label for="hours">عدد ساعات الإضافي <span class="req">*</span></label>
-                <input id="hours" name="hours" type="number" step="0.5" min="0.5" max="24" required inputmode="decimal" placeholder="مثال: 2.5">
-                <span class="hint">يسمح بأنصاف الساعات (0.5 ، 1 ، 1.5 ...)</span>
+                <label for="timeFrom">من الساعة <span class="req">*</span></label>
+                <input id="timeFrom" type="time" required>
+              </div>
+              <div class="field span-full">
+                <label for="timeTo">إلى الساعة <span class="req">*</span></label>
+                <input id="timeTo" type="time" required>
+                <span class="hint" id="hoursOut" aria-live="polite">عدد الساعات: —</span>
+              </div>` : ''}
+
+              ${k === 'finger' ? `
+              <div class="field">
+                <label for="timeFrom">وقت الحضور <span class="req">*</span></label>
+                <input id="timeFrom" type="time" required>
+              </div>
+              <div class="field">
+                <label for="timeTo">وقت الانصراف (اختياري)</label>
+                <input id="timeTo" type="time">
               </div>` : ''}
 
               ${k === 'swap' ? `
+              <div class="field span-full">
+                <label for="shift">الوردية <span class="req">*</span></label>
+                <select id="shift" required>
+                  <option value="">اختار الوردية</option>
+                  <option value="1">وردية 1</option>
+                  <option value="2">وردية 2</option>
+                  <option value="3">وردية 3</option>
+                </select>
+              </div>
               <div class="field span-full">
                 <label for="code2">كود الموظف البديل <span class="req">*</span></label>
                 <input id="code2" name="code2" type="text" inputmode="numeric" list="empList" required autocorrect="off" spellcheck="false" placeholder="اكتب كود البديل">
@@ -2275,8 +2299,8 @@
               </div>` : ''}
 
               <div class="field span-full">
-                <label for="note">ملاحظات (اختياري)</label>
-                <textarea id="note" name="note" rows="2" maxlength="400" placeholder="أي تفاصيل أو أسباب إضافية…"></textarea>
+                <label for="note">${k === 'overtime' ? 'سبب الإضافي <span class="req">*</span>' : 'ملاحظات (اختياري)'}</label>
+                <textarea id="note" name="note" rows="2" maxlength="200" placeholder="أي تفاصيل أو أسباب إضافية…"></textarea>
               </div>
 
               <div id="reqErr" class="alert err span-full" hidden role="alert"></div>
@@ -2397,10 +2421,19 @@
             d.to = to;
             d.leaveType = leaveType;
           } else if (k === 'overtime') {
-            const h = Number($('#hours').value);
-            if (!h || h <= 0 || h > 16) return fail('أدخل عدد ساعات إضافي صحيح (أكبر من 0 وحتى 16).', 'hours');
-            d.hours = String(h);
+            d.timeFrom = $('#timeFrom').value;
+            d.timeTo = $('#timeTo').value;
+            if (!d.timeFrom) return fail('اكتب من الساعة.', 'timeFrom');
+            const h = otHours(d.timeFrom, d.timeTo);
+            if (!h || h > 16) return fail('راجع الوقت: عدد الساعات أكبر من 0 وحتى 16.', 'timeTo');
+            if (!d.note) return fail('اكتب سبب الإضافي.', 'note');
+          } else if (k === 'finger') {
+            d.timeFrom = $('#timeFrom').value;
+            d.timeTo = $('#timeTo').value;
+            if (!d.timeFrom) return fail('اكتب وقت الحضور.', 'timeFrom');
           } else if (k === 'swap') {
+            d.shift = $('#shift').value;
+            if (!d.shift) return fail('اختار الوردية.', 'shift');
             const code2 = $('#code2').value.trim();
             if (!code2) return fail('من فضلك أدخل كود الموظف البديل.', 'code2');
             if (!find(code2)) return fail('كود الموظف البديل غير موجود.', 'code2');
@@ -2422,12 +2455,25 @@
       }
 
       // ---------- Request Formatting ----------
+      // ساعات الإضافي من الوقتين (يدعم العدّي بعد نص الليل)
+      function otHours(a, b) {
+        if (!a || !b) return 0;
+        const min = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+        return Math.round(((min(b) - min(a) + 1440) % 1440) / 60 * 100) / 100;
+      }
+      document.addEventListener('input', e => {
+        if ((e.target.id !== 'timeFrom' && e.target.id !== 'timeTo') || !document.getElementById('hoursOut')) return;
+        const h = otHours(document.getElementById('timeFrom').value, document.getElementById('timeTo').value);
+        document.getElementById('hoursOut').textContent = `عدد الساعات: ${h || '—'}`;
+      });
+
       function detailText(r) {
         if (r.type === 'leave') return `${r.leaveType || 'أجازة'} (${r.days ?? 0} يوم)`;
-        if (r.type === 'overtime') return `${r.hours ?? 0} ساعة`;
+        if (r.type === 'overtime') return `${r.hours ?? 0} ساعة${r.timeFrom ? ` (من ${r.timeFrom} إلى ${r.timeTo})` : ''}`;
+        if (r.type === 'finger') return r.timeFrom ? `حضور ${r.timeFrom}${r.timeTo ? ` - انصراف ${r.timeTo}` : ''}` : '—';
         if (r.type === 'swap') {
           const sub = (S.data.employees || []).find(e => String(e.code) === String(r.code2));
-          return `البديل: ${r.code2}${sub ? ' (' + sub.name + ')' : ''}`;
+          return `البديل: ${r.code2}${sub ? ' (' + sub.name + ')' : ''}${r.shift ? ' - وردية ' + r.shift : ''}`;
         }
         return '—';
       }
