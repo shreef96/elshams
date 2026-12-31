@@ -1569,6 +1569,9 @@
         <button type="button" class="btn-sec btn-sm" id="inst" hidden aria-label="تثبيت التطبيق">
           <span class="lbl">تثبيت</span>
         </button>
+        <button type="button" class="btn-sec btn-sm" id="rf" aria-label="تحديث السيستم">
+          <span class="lbl">&#x21bb; تحديث</span>
+        </button>
         <button type="button" class="btn-sec btn-sm" id="cp" aria-label="تغيير كلمة السر">
           <span class="lbl">كلمة السر</span>
         </button>
@@ -1663,7 +1666,8 @@
         reports: 'التقارير',
         users: 'المستخدمين',
         everyone: 'كل الموظفين',
-        emps: 'إدارة الموظفين'
+        emps: 'إدارة الموظفين',
+        delete: 'مسح المستخدمين والموظفين'
       };
       const EK = ['code', 'name', 'dept', 'job', 'hireDate', 'supervisor', 'manager', 'list30', 'plus7', 'override', 'carried', 'endDate'];
       const EL = ['الكود', 'الاسم', 'القسم', 'الوظيفة', 'تاريخ التعيين', 'يوزر المشرف', 'يوزر مدير القسم', 'قايمة 30', 'قايمة +7', 'رصيد يدوي', 'رصيد مرحّل', 'تاريخ ترك العمل'];
@@ -1988,8 +1992,17 @@
             }
             throw (r && r.error) || 'تعذر تنفيذ الطلب';
           }
-          S = r;
-          saveSession(r, rememberPref);
+          if (r.patch) {
+            const merge = (list, items, key) => {
+              items.forEach(x => {
+                const i = list.findIndex(o => String(o[key]) === String(x[key]));
+                if (i < 0) list.push(x); else list[i] = x;
+              });
+            };
+            merge(S.data.requests, r.patch.requests, 'id');
+            merge(S.data.employees, r.patch.employees, 'code');
+          } else S = r;
+          saveSession(S, rememberPref);
           clearLoadingToast();
           return true;
         } catch (e) {
@@ -2140,6 +2153,7 @@
         if (can('reports')) tabs.push(['rep', 'التقارير']);
         if (can('emps')) tabs.push(['staff', 'الموظفين']);
         if (can('users')) tabs.push(['users', 'المستخدمين']);
+        if (can('all')) tabs.push(['log', 'السجل']);
         return tabs;
       }
 
@@ -2171,7 +2185,8 @@
           b.addEventListener('click', () => home(b.dataset.t));
         });
 
-        ({ new: newReq, list, bal, rep, staff, users })[tab]();
+        $('#bulk')?.remove();
+        ({ new: newReq, list, bal, rep, staff, users, log: logView })[tab]();
       }
 
       // ---------- New Request View ----------
@@ -2560,6 +2575,7 @@
           const rows = shown.map(r => {
             let acts = '';
             if (ap && r.status === 'pending') {
+              acts += `<label class="check-chip"><input type="checkbox" data-pick="${esc(r.id)}"><span>تحديد</span></label>`;
               acts += `<button type="button" class="btn-ok btn-sm" data-act="ok" data-id="${esc(r.id)}" data-name="${esc(r.empName)}">اعتماد</button>`;
               acts += `<button type="button" class="btn-danger btn-sm" data-act="no" data-id="${esc(r.id)}" data-name="${esc(r.empName)}">رفض</button>`;
             }
@@ -3053,7 +3069,7 @@
               esc(r[2] || '—'),
               esc(r[3] || '—'),
               `<span class="ltr">${esc(isoDate(r[4]) || '—')}</span>`,
-              { html: `<button type="button" class="btn-sec btn-sm" data-edit="${esc(r[0])}">تعديل</button>`, cls: 'actions-td' }
+              { html: `<button type="button" class="btn-sec btn-sm" data-edit="${esc(r[0])}">تعديل</button>${can('delete') ? ` <button type="button" class="btn-danger btn-sm" data-del-emp="${esc(r[0])}">مسح</button>` : ''}`, cls: 'actions-td' }
             ]),
             meta: `<span>إجمالي الموظفين المعروضين: <b class="num">${filtered.length}</b></span>`
           });
@@ -3234,7 +3250,7 @@
                 esc(u.name),
                 active ? '<span class="badge badge-ok">مفعّل</span>' : '<span class="badge badge-mute">معطّل</span>',
                 esc(permsText),
-                { html: `<button type="button" class="btn-sec btn-sm" data-u="${esc(u.username)}">تعديل</button>`, cls: 'actions-td' }
+                { html: `<button type="button" class="btn-sec btn-sm" data-u="${esc(u.username)}">تعديل</button>${can('delete') && u.username !== S.data.user.username ? ` <button type="button" class="btn-danger btn-sm" data-del-user="${esc(u.username)}">مسح</button>` : ''}`, cls: 'actions-td' }
               ];
             }),
             meta: `<span>عدد المستخدمين: <b class="num">${filtered.length}</b></span>`
@@ -3345,8 +3361,79 @@
         navigator.serviceWorker.register('sw.js').catch(() => {});
       }
 
+      // ---------- سجل العمليات ----------
+      function logView() {
+        $('#v').innerHTML = renderTable({
+          caption: 'سجل العمليات (آخر 200)',
+          headers: ['الوقت', 'المستخدم', 'العملية', 'على'],
+          rows: (S.data.log || []).map(l => [esc(l.time), esc(l.user), esc(l.action), esc(l.target)])
+        });
+      }
+
+      // ---------- الاعتماد الجماعي ----------
+      const picks = () => $$('[data-pick]').filter(c => c.checked);
+      function bulkBar() {
+        let bar = document.getElementById('bulk');
+        const n = picks().length;
+        if (!n) { bar?.remove(); return; }
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.id = 'bulk';
+          bar.className = 'card no-print';
+          bar.style.cssText = 'position:sticky;bottom:8px;z-index:20;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px';
+          $('#v').appendChild(bar);
+        }
+        bar.innerHTML = `<b>المحدد: ${n}</b>
+          <button type="button" class="btn-sec btn-sm" data-bulk="all">تحديد الكل</button>
+          <button type="button" class="btn-ok btn-sm" data-bulk="ok">اعتماد المحدد</button>
+          <button type="button" class="btn-danger btn-sm" data-bulk="no">رفض المحدد</button>`;
+      }
+      document.addEventListener('change', e => { if (e.target.matches('[data-pick]')) bulkBar(); });
+      document.addEventListener('click', async e => {
+        const b = e.target.closest('[data-bulk]');
+        if (!b) return;
+        if (b.dataset.bulk === 'all') {
+          $$('[data-pick]').slice(0, 50).forEach(c => { c.checked = true; });
+          bulkBar();
+          return;
+        }
+        const ids = picks().map(c => c.dataset.pick);
+        const ok = b.dataset.bulk === 'ok';
+        if (ids.length > 50) { toast('بحد أقصى 50 طلب في المرة', 'err'); return; }
+        if (!await askConfirm({ title: ok ? 'اعتماد جماعي' : 'رفض جماعي', message: `${ok ? 'اعتماد' : 'رفض'} ${ids.length} طلب؟`, okText: 'تنفيذ', danger: !ok })) return;
+        if (await api({ action: 'bulk', ids, ok })) {
+          home('list');
+          toast('تم التنفيذ', 'ok');
+        }
+      });
+
+      // ---------- تحديث ومسح ----------
+      $('#rf').addEventListener('click', async () => {
+        if (await api({ action: 'refresh' })) {
+          sessionStorage.openTab = tab;
+          location.reload(); // يحمّل آخر نسخة من الصفحة والبيانات
+        }
+      });
+      document.addEventListener('click', async e => {
+        const b = e.target.closest('[data-del-emp], [data-del-user]');
+        if (!b) return;
+        const code = b.dataset.delEmp, username = b.dataset.delUser;
+        const ok = await askConfirm({
+          title: 'تأكيد المسح',
+          message: code
+            ? `مسح الموظف ${code} نهائياً؟ طلباته هتختفي من التقارير. لو ساب الشغل بس، اكتب تاريخ ترك العمل بدل المسح.`
+            : `مسح المستخدم ${username} نهائياً؟`,
+          okText: 'مسح',
+          danger: true
+        });
+        if (ok && await api(code ? { action: 'delEmp', code } : { action: 'delUser', username })) {
+          home(tab);
+          toast('تم المسح', 'ok');
+        }
+      });
+
       // ---------- Boot ----------
-      S ? home() : login();
+      S ? home(sessionStorage.openTab) : login();
     })();
   </script>
 </body>
