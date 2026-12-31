@@ -2091,8 +2091,8 @@
             ${notice ? `<div class="alert warn">${IC.info}<span>${esc(notice)}</span></div>` : ''}
             <form id="loginForm" class="form-grid" novalidate>
               <div class="field">
-                <label for="u">اسم المستخدم أو كود الموظف <span class="req">*</span></label>
-                <input id="u" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required enterkeyhint="next" placeholder="مثال: 1024">
+                <label for="u">اسم المستخدم  <span class="req">*</span></label>
+                <input id="u" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required enterkeyhint="next" placeholder=" ">
               </div>
               <div class="field">
                 <label for="p">كلمة السر <span class="req">*</span></label>
@@ -2695,7 +2695,7 @@
           <div class="view-head no-print">
             <div>
               <h1>أرصدة الأجازات</h1>
-              <p>السنة المالية من 26 ديسمبر إلى 25 ديسمبر (مرّر أفقياً لعرض جميع الشهور).</p>
+              <p>السنة المالية من 26 ديسمبر إلى 25 ديسمبر .</p>
             </div>
             <div class="view-actions">
               <button type="button" class="btn-sec btn-sm" id="balCsv">${IC.dl}<span>تصدير CSV</span></button>
@@ -2977,7 +2977,7 @@
                     <input id="e_carried" type="number" step="0.5" placeholder="0">
                   </div>
                   <div class="field">
-                    <label for="e_endDate">تاريخ ترك العمل (لو ساب الشغل)</label>
+                    <label for="e_endDate">تاريخ ترك العمل</label>
                     <input id="e_endDate" type="date">
                   </div>
                   <label class="check-chip"><input id="e_list30" type="checkbox"><span>ضمن قايمة 30 يوم</span></label>
