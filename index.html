@@ -1582,7 +1582,7 @@
   <main id="m"></main>
 
   <footer class="app-foot">
-    الشمس
+    الشمس لطلبات الموظفين · الدورة الشهرية من يوم 26 إلى يوم 25 · عطلة الأسبوع: الجمعة
   </footer>
 
   <!-- Toast notifications -->
@@ -1665,8 +1665,8 @@
         everyone: 'كل الموظفين',
         emps: 'إدارة الموظفين'
       };
-      const EK = ['code', 'name', 'dept', 'job', 'hireDate', 'supervisor', 'manager', 'list30', 'plus7', 'override', 'carried'];
-      const EL = ['الكود', 'الاسم', 'القسم', 'الوظيفة', 'تاريخ التعيين', 'يوزر المشرف', 'يوزر مدير القسم', 'قايمة 30', 'قايمة +7', 'رصيد يدوي', 'رصيد مرحّل'];
+      const EK = ['code', 'name', 'dept', 'job', 'hireDate', 'supervisor', 'manager', 'list30', 'plus7', 'override', 'carried', 'endDate'];
+      const EL = ['الكود', 'الاسم', 'القسم', 'الوظيفة', 'تاريخ التعيين', 'يوزر المشرف', 'يوزر مدير القسم', 'قايمة 30', 'قايمة +7', 'رصيد يدوي', 'رصيد مرحّل', 'تاريخ ترك العمل'];
       const RH = ['الكود', 'الاسم', 'الطلب', 'التفاصيل', 'التاريخ', 'سجّله', 'الحالة'];
       const BH = ['الكود', 'الاسم', 'القسم', 'الوظيفة', 'التعيين', 'رصيد السنة', 'مرحّل', ...Array.from({ length: 12 }, (_, i) => 'ش ' + (i + 1)), 'المستهلك', 'المتبقي'];
 
@@ -1876,6 +1876,7 @@
       let S = loadSession();
       let rememberPref = !!localStorage.getItem('s');
       let tab = null;
+      let repFrom = '', repTo = ''; // فترة التقرير المختارة
       let busy = false;
       let listState = { q: '', status: 'all', type: 'all', limit: 100 };
       let balState = { q: '', dept: '', lowOnly: false };
@@ -1952,24 +1953,6 @@
         }
         return c;
       }
-      function parseCsv(text) {
-        const clean = String(text || '').replace(/^\ufeff/, '');
-        const lines = clean.split(/\r?\n/);
-        const first = lines.find(l => l.trim().length > 0);
-        if (!first) return [];
-        const sep = detectSep(first);
-        const startIdx = lines.indexOf(first) + 1;
-        return lines.slice(startIdx)
-          .filter(l => l.replace(/[;,\t"\s]/g, '').length > 0)
-          .map(l => {
-            const c = splitCsvLine(l, sep);
-            const d = {};
-            EK.forEach((k, i) => d[k] = (c[i] || '').trim());
-            d.hireDate = isoDate(d.hireDate);
-            return d;
-          });
-      }
-
       // ---------- API Layer ----------
       function getApiUrl() {
         return (typeof API === 'string' && API.trim()) ? API.trim() : '';
@@ -1989,7 +1972,7 @@
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
-            body: JSON.stringify({ token: S && S.token, ...body })
+            body: JSON.stringify({ token: S && S.token, since: repFrom, ...body })
           });
           if (!res.ok) throw 'خطأ من الخادم (' + res.status + ')';
           const r = await res.json();
@@ -2088,15 +2071,15 @@
               <div class="login-logo" data-logo="512">
                 <img src="icon-512.png" alt="لوجو الشمس" width="84" height="84">
               </div>
-              <h1>الشمس</h1>
+              <h1>الشمس لطلبات الموظفين</h1>
               <p>سجّل الدخول لمتابعة الطلبات والأرصدة</p>
             </div>
             ${missingApi ? `<div class="alert warn">${IC.info}<span>ملف <b>config.js</b> غير موجود أو لا يحتوي على رابط API بعد. أضفه لتفعيل تسجيل الدخول.</span></div>` : ''}
             ${notice ? `<div class="alert warn">${IC.info}<span>${esc(notice)}</span></div>` : ''}
             <form id="loginForm" class="form-grid" novalidate>
               <div class="field">
-                <label for="u">اسم المستخدم  <span class="req">*</span></label>
-                <input id="u" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required enterkeyhint="next" placeholder="اسم المستخدم">
+                <label for="u">اسم المستخدم أو كود الموظف <span class="req">*</span></label>
+                <input id="u" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required enterkeyhint="next" placeholder="مثال: 1024">
               </div>
               <div class="field">
                 <label for="p">كلمة السر <span class="req">*</span></label>
@@ -2229,7 +2212,7 @@
             <form id="reqForm" class="form-grid cols-2" novalidate>
               <div class="field span-full">
                 <label for="code">${k === 'swap' ? 'كود الموظف الغائب' : 'كود الموظف'} <span class="req">*</span></label>
-                <input id="code" name="code" type="text" inputmode="numeric" list="empList" required autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="اكتب كود الموظف ">
+                <input id="code" name="code" type="text" inputmode="numeric" list="empList" required autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="اكتب كود الموظف (مثال: 101)">
                 <datalist id="empList">
                   ${emps.map(e => `<option value="${esc(e.code)}">${esc(e.name)} — ${esc(e.dept)}</option>`).join('')}
                 </datalist>
@@ -2373,7 +2356,7 @@
               if (fallback) fallback.checked = true;
               $('#leaveHint').textContent = 'رصيد الموظف انتهى (0 أو أقل)، تم التحويل تلقائياً إلى بدون أجر.';
             } else {
-              $('#leaveHint').textContent = '';
+              $('#leaveHint').textContent = 'تُحسب أيام العمل الفعلية باستثناء يوم الجمعة تلقائياً.';
             }
           }
           updateCalc();
@@ -2696,7 +2679,7 @@
           <div class="view-head no-print">
             <div>
               <h1>أرصدة الأجازات</h1>
-              <p>.</p>
+              <p>السنة المالية من 26 ديسمبر إلى 25 ديسمبر (مرّر أفقياً لعرض جميع الشهور).</p>
             </div>
             <div class="view-actions">
               <button type="button" class="btn-sec btn-sm" id="balCsv">${IC.dl}<span>تصدير CSV</span></button>
@@ -2794,11 +2777,11 @@
                 </div>
                 <div class="field">
                   <label for="ra">من شهر</label>
-                  <input id="ra" type="month" value="${esc(ym)}">
+                  <input id="ra" type="month" value="${esc(repFrom || ym)}">
                 </div>
                 <div class="field">
                   <label for="rb">إلى شهر</label>
-                  <input id="rb" type="month" value="${esc(ym)}">
+                  <input id="rb" type="month" value="${esc(repTo || ym)}">
                 </div>
               </div>
               <div id="repWarn" class="alert err" style="margin-top:12px" hidden></div>
@@ -2813,6 +2796,13 @@
           <div id="repOut"></div>`;
 
         let lastExport = { headers: [], rows: [], name: 'report.csv' };
+
+        // لو الشهر المختار أقدم من البيانات المحملة، حمّله من الشيت
+        ['#ra', '#rb'].forEach(id => $(id).addEventListener('change', async () => {
+          repFrom = $('#ra').value;
+          repTo = $('#rb').value;
+          if (repFrom && S.data.since && repFrom < S.data.since && await api({ action: 'refresh' }, { silent: true })) home('rep');
+        }));
 
         const run = () => {
           const k = $('#rk').value;
@@ -2904,7 +2894,6 @@
       // ---------- Staff Management View ----------
       function staff() {
         const list = S.data.staff || [];
-        let pendingImport = [];
 
         $('#v').innerHTML = `
           <div class="view-head">
@@ -2971,6 +2960,10 @@
                     <label for="e_carried">رصيد مرحّل من السنة السابقة</label>
                     <input id="e_carried" type="number" step="0.5" placeholder="0">
                   </div>
+                  <div class="field">
+                    <label for="e_endDate">تاريخ ترك العمل (لو ساب الشغل)</label>
+                    <input id="e_endDate" type="date">
+                  </div>
                   <label class="check-chip"><input id="e_list30" type="checkbox"><span>ضمن قايمة 30 يوم</span></label>
                   <label class="check-chip"><input id="e_plus7" type="checkbox"><span>يُضاف +7 أيام (قايمة +7)</span></label>
                 </div>
@@ -2981,21 +2974,6 @@
                 <button type="button" class="btn-sec" id="eReset">مسح / موظف جديد</button>
               </div>
             </form>
-          </div>
-
-          <div class="card">
-            <div class="card-title">
-              <span>رفع جماعي من Excel (CSV UTF-8)</span>
-              <button type="button" class="btn-sec btn-sm" id="tp">${IC.dl}<span>تنزيل النموذج</span></button>
-            </div>
-            <p class="card-sub">نزّل النموذج، املأه (التاريخ بصيغة <span class="ltr">YYYY-MM-DD</span> أو <span class="ltr">DD/MM/YYYY</span>)، واحفظه بصيغة <b>CSV UTF-8</b> ثم ارفعه هنا للمعاينة قبل الحفظ.</p>
-            <div class="dropzone" id="dz">
-              ${IC.upload}
-              <p>اسحب ملف CSV هنا أو اضغط لاختيار ملف</p>
-              <small>سيتم عرض معاينة للصفوف والأخطاء قبل إرسالها للخادم</small>
-              <input id="file" type="file" accept=".csv,text/csv" aria-label="اختيار ملف CSV للموظفين">
-            </div>
-            <div id="csvPreview" style="margin-top:12px"></div>
           </div>
 
           <div class="card">
@@ -3016,9 +2994,9 @@
           EK.forEach((k, i) => {
             const el = $('#e_' + k);
             if (!el) return;
-            const val = row ? (row[i] ?? '') : '';
+            const val = row ? (row[k === 'endDate' ? 12 : i] ?? '') : '';
             if (el.type === 'checkbox') el.checked = String(val).trim() === '1' || String(val).toLowerCase() === 'true';
-            else el.value = k === 'hireDate' ? isoDate(val) : val;
+            else el.value = (k === 'hireDate' || k === 'endDate') ? isoDate(val) : val;
           });
         };
 
@@ -3062,63 +3040,6 @@
           }
           sendEmps([d], $('#es'));
         });
-
-        $('#tp').addEventListener('click', () => {
-          downloadCsv('employees.csv', [
-            EL
-          ]);
-        });
-
-        const handleFile = async f => {
-          if (!f) return;
-          const t = await f.text();
-          $('#file').value = '';
-          if (t.includes('\ufffd')) {
-            $('#csvPreview').innerHTML = `<div class="alert err">${IC.info}<span>الملف ليس بترميز UTF-8. احفظه من Excel بصيغة <b>CSV UTF-8 (Comma delimited)</b> وحاول مرة أخرى.</span></div>`;
-            return;
-          }
-          const rows = parseCsv(t);
-          if (!rows.length) {
-            $('#csvPreview').innerHTML = `<div class="alert warn">${IC.info}<span>الملف فارغ أو لا يحتوي على صفوف بيانات بعد صف العناوين.</span></div>`;
-            return;
-          }
-          pendingImport = rows;
-          const bad = rows.filter(r => !r.code || !r.name);
-          const badDate = rows.filter(r => r.hireDate && !isIsoDate(r.hireDate));
-          $('#csvPreview').innerHTML = `
-            <div class="alert ${bad.length || badDate.length ? 'warn' : 'ok'}">
-              ${IC.info}
-              <div>
-                <b>تم قراءة ${rows.length} موظف.</b>
-                ${bad.length ? `<br>⚠ يوجد ${bad.length} صف بدون كود أو اسم (يُفضّل تصحيحها).` : ''}
-                ${badDate.length ? `<br>⚠ يوجد ${badDate.length} تاريخ تعيين بصيغة غير قياسية.` : ''}
-              </div>
-            </div>
-            ${renderTable({
-              caption: 'معاينة ملف الموظفين',
-              headers: ['الكود', 'الاسم', 'القسم', 'الوظيفة', 'التعيين'],
-              rows: rows.slice(0, 10).map(r => [
-                `<span class="ltr">${esc(r.code || '—')}</span>`,
-                esc(r.name || '—'),
-                esc(r.dept || '—'),
-                esc(r.job || '—'),
-                `<span class="ltr">${esc(r.hireDate || '—')}</span>`
-              ]),
-              meta: rows.length > 10 ? `<span>معاينة أول 10 صفوف من أصل ${rows.length}</span>` : ''
-            })}
-            <div class="form-actions">
-              <button type="button" id="confirmImport">${IC.check}<span>تأكيد حفظ ${rows.length} موظف</span></button>
-              <button type="button" class="btn-sec" id="cancelImport">إلغاء</button>
-            </div>`;
-          $('#cancelImport').addEventListener('click', () => { pendingImport = []; $('#csvPreview').innerHTML = ''; });
-          $('#confirmImport').addEventListener('click', () => sendEmps(pendingImport, $('#confirmImport')));
-        };
-
-        const dz = $('#dz');
-        $('#file').addEventListener('change', () => handleFile($('#file').files[0]));
-        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
-        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
-        dz.addEventListener('drop', e => handleFile(e.dataTransfer?.files?.[0]));
 
         const renderDirectory = () => {
           const q = staffState.q.trim().toLowerCase();
